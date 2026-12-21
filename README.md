@@ -459,3 +459,75 @@ because a value is old; nothing has to render. The only signal in the whole matr
 One boundary to keep: mutating the contents of a prop while keeping its identity breaks a React contract, and nothing
 here argues that the build owes you a re-read. What row eleven measures is how far the guards lean on that contract —
 which is far enough that the compiled build can show an older price than the one it was handed.
+
+
+### Row twelve: the same fault line outside React
+
+Row eleven's mechanism was never a React mechanism, so the app-shaped half of PARKED's oddity 1 was measured a second
+time in an app with no framework, no build step and no memoization at all. Acta Diurna is a static page whose entire
+store is one browser's `localStorage`, and keeping a quotation writes exactly the pair row eleven is about
+(`src/scripts/app.js:1267-1269`): `text: landing.text` — a copy of the words — sitting beside `sourceId: landing.id`
+— a pointer to the living thing. The pile renders `stone.text` (`:1043`) while the line under it looks the source up
+in `landings` and prints what it says *now* (`:1044`). Two facts, one id, and nothing between them.
+
+Two probes, so neither the harness nor the compiler is doing the work. The headless one is
+`tests/_snapshotDrift.test.mjs`, which lives in the Acta working copy rather than here because it composes that app's
+own `src/scripts/*.js` into a `node:vm` tab, the way the repo's `reliability.test.mjs` already does. Four tests, all
+passing; his own 87 pass untouched. The second pass ran in Chrome against a copy of `src/` served on a spare port, so
+the numbers below came out of a real tab, a real click on *Keep this*, and a real `localStorage` entry.
+
+One landing's wording changed after the stone was kept, in the headless probe:
+
+| asked | measured |
+| --- | --- |
+| what the pile shows | the kept words; the new wording appears nowhere |
+| what the attribution shows | the live title and author — no marker of a change |
+| any warning raised | `stonesWarning`, `backupWarning`, `backupNotice` all null, 0 console errors |
+| storage after the drift | byte-identical to before; the stone fields are `[createdAt, id, kind, sourceId, text]` |
+| the export | `sources` maps to `[author, id, title, url]` (`:446-447`) — the text is not carried at all |
+| the drifted file re-imported | parses, one stone kept, no warning |
+| the same stone, `sourceId` no longer a landing | the whole file is rejected: `backup-invalid` (`:473`) |
+
+Three builds in Chrome, same origin, same stored stone:
+
+| build | the change | the landing screen | the pile |
+| --- | --- | --- | --- |
+| A | none | original wording | the kept stone agrees with it |
+| B | that landing's `text` rewritten | new wording | **old words**, live attribution, no drift marker, no message |
+| C | that landing's `id` renamed | renders as if nothing happened | **zero stones**, behind a read-failure warning |
+
+The warning in C reads, in full: "Your pile could not be read. Nothing is being overwritten. The text you're writing
+is still here." Its path is worth naming because it is the opposite design choice, made deliberately:
+`isValidStoredStone` requires a `saved` stone's `sourceId` to still exist in `landings` (`:660-666`, the gate at
+`:664-665`), `readStoredItems` throws if *any* item fails validation (`:208-211`), and `loadStones` catches,
+flags `stonesReadable = false` and returns `[]`
+(`:668-677`). The same throwing reader stands in front of every write, so a pile that cannot be read is also a pile
+that cannot be overwritten — the bytes stay on disk untouched, exactly as the message says. One renamed archive page
+costs the visitor their whole pile in that browser, and nothing is destroyed.
+
+**Drift is invisible; disappearance is fatal.** Two words apart in the upstream content: rewrite the sentence and both
+screens go on working while disagreeing with each other in front of the same person; change the identifier and the
+app stops, loudly, and protects the data. The store has a hard check for "the page is gone" and no check at all for
+"the page changed".
+
+**The stamp was already there, and nothing read it.** A `saved` stone's `text` is written once, at keep time
+(`:1267-1269`), and never written again anywhere in the file — the only other stone write is a fresh `kind: "own"`
+record (`:1594`) — so the kept copy *is* the source's wording as of the day it was kept. The live landing sits in the
+same bundle, one `landings.find` away from the line that prints the copy. Drift therefore needed no new field, no
+digest, no version bump: the data was never the missing piece, the comparison was. Importing a drifted backup is
+accepted (`:473` is not reached), while a stone whose source vanished fails the entire file — the loud path is the only
+one the app had, and it had it for a check that a quieter one could have covered years earlier.
+
+*(This section first said that nothing in storage or in the export held what the page said, which the code contradicts
+at `:1269`; the correction is the row's real finding, so it is kept as a line rather than smoothed over.)*
+
+**The compiler was never the cause; it was a way of seeing.** Row eleven needed two builds and an in-place mutation to
+make a stale render observable, and the stale cell was the built one. Acta shows the same two-screen disagreement in
+one build, on a plain click, with the staleness sitting in the data model instead of a `$[n] !== x`. That is the
+stronger form of the row-eleven claim: memoization does not put a second fact where a copy was saved, it only decides
+which of the two a given screen gets to read.
+
+The fix, added to the fork the same evening (`Acta-Diurnas`): compare the two at render and say so. Five lines — one
+`const drifted` in `renderPileScreen`, one paragraph of markup, one string per locale, one style rule — and every
+stone already kept gains the marker on its next render, because the copy it was made of is what the marker reads.
+Nothing renders differently because a value is old, in React or out of it. Something has to *look*.
