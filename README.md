@@ -531,3 +531,10 @@ The fix, added to the fork the same evening (`Acta-Diurnas`): compare the two at
 `const drifted` in `renderPileScreen`, one paragraph of markup, one string per locale, one style rule — and every
 stone already kept gains the marker on its next render, because the copy it was made of is what the marker reads.
 Nothing renders differently because a value is old, in React or out of it. Something has to *look*.
+
+*Dated 2026-12-21, later that evening:* both halves have moved since these probes. The drift fix is no longer
+fork-only — cherry-picked onto the live app as `8e92859`, pushed, and published — and the copy's per-stone degradation
+followed: a saved stone whose `sourceId` matches no landing now keeps its words and carries its own `pile.gone` note
+(`tests/goneSource.test.mjs`, 7 cases) instead of blanking the pile. It went to the live app as `5becda3`, `ccfd2ae`
+and `4dc8a83`, and the publish run of 2026-12-21 deployed it. The tables above stay as measured; "disappearance is
+fatal" now describes the state before that change.
